@@ -58,22 +58,25 @@ export const onRequest: CfPagesFunction = async (context) => {
       );
     }
 
-    const result = await sendEnquiryEmails({
-      formType,
-      submissionId: String(body.submissionId || '').trim() || undefined,
-      submittedAtIST: String(body.submittedAt || '').trim() || formatISTDateTime(),
-      name,
-      email,
-      phone,
-      country: String(body.country || '').trim() || 'India',
-      gstin: String(body.gstin || '').trim().toUpperCase() || undefined,
-      address: String(body.address || '').trim() || undefined,
-      company: String(body.company || '').trim() || undefined,
-      service: String(body.service || '').trim() || undefined,
-      qualification: String(body.qualification || '').trim() || undefined,
-      expertise: String(body.expertise || '').trim() || undefined,
-      message: String(body.message || '').trim() || undefined,
-    });
+    const result = await sendEnquiryEmails(
+      {
+        formType,
+        submissionId: String(body.submissionId || '').trim() || undefined,
+        submittedAtIST: String(body.submittedAt || '').trim() || formatISTDateTime(),
+        name,
+        email,
+        phone,
+        country: String(body.country || '').trim() || 'India',
+        gstin: String(body.gstin || '').trim().toUpperCase() || undefined,
+        address: String(body.address || '').trim() || undefined,
+        company: String(body.company || '').trim() || undefined,
+        service: String(body.service || '').trim() || undefined,
+        qualification: String(body.qualification || '').trim() || undefined,
+        expertise: String(body.expertise || '').trim() || undefined,
+        message: String(body.message || '').trim() || undefined,
+      },
+      context.env
+    );
 
     return jsonResponse({
       ok: true,

@@ -1,5 +1,5 @@
 import { Resend } from 'resend';
-import type { AssetLoader } from './cf.js';
+import type { AssetLoader, CfEnv } from './cf.js';
 import {
   InvoiceData,
   SkillBridgeInvoiceData,
@@ -34,16 +34,25 @@ export interface EnquiryEmailResult {
   teamEmailId?: string;
 }
 
-function getResendConfig() {
-  const resendApiKey = process.env.RESEND_API_KEY;
+function readEnv(env: CfEnv | undefined, key: string): string {
+  const fromCf = env?.[key];
+  if (typeof fromCf === 'string' && fromCf.trim()) return fromCf.trim();
+  if (typeof process !== 'undefined' && process.env?.[key]) {
+    return String(process.env[key]).trim();
+  }
+  return '';
+}
+
+function getResendConfig(env?: CfEnv) {
+  const resendApiKey = readEnv(env, 'RESEND_API_KEY');
   if (!resendApiKey) {
     throw new Error('RESEND_API_KEY is not configured in environment variables.');
   }
 
   const fromEmail =
-    process.env.RESEND_FROM_EMAIL || 'Visionary Women <onboarding@resend.dev>';
+    readEnv(env, 'RESEND_FROM_EMAIL') || 'Visionary Women <onboarding@resend.dev>';
   const teamEmail =
-    process.env.TEAM_NOTIFICATION_EMAIL || 'vw.sessions@gmail.com';
+    readEnv(env, 'TEAM_NOTIFICATION_EMAIL') || 'vw.sessions@gmail.com';
 
   return {
     resend: new Resend(resendApiKey),
@@ -75,9 +84,10 @@ function formatInrDisplay(amount: number): string {
  */
 export async function sendPaymentInvoiceEmails(
   invoice: InvoiceData,
+  env?: CfEnv,
   assetLoader?: AssetLoader
 ): Promise<DualEmailResult> {
-  const { resend, fromEmail, teamEmail } = getResendConfig();
+  const { resend, fromEmail, teamEmail } = getResendConfig(env);
   const pdfBuffer = await generateVisionaryInvoicePdf(invoice, assetLoader);
   const pdfFilename = `Visionary_Women_Receipt_${invoice.paymentId}.pdf`;
   const amountText = formatInrDisplay(invoice.amountInr);
@@ -242,9 +252,10 @@ function renderSummaryRows(rows: Array<[string, string | undefined]>): string {
  * 2) Notification email with full form details to the Visionary Women team
  */
 export async function sendEnquiryEmails(
-  enquiry: EnquiryEmailData
+  enquiry: EnquiryEmailData,
+  env?: CfEnv
 ): Promise<EnquiryEmailResult> {
-  const { resend, fromEmail, teamEmail } = getResendConfig();
+  const { resend, fromEmail, teamEmail } = getResendConfig(env);
 
   const isBusiness = enquiry.formType === 'business';
   const formTitle = isBusiness ? 'Business Enquiry' : 'Professional Network Application';
@@ -364,11 +375,12 @@ export async function sendEnquiryEmails(
  */
 export async function sendSkillBridgeInvoiceEmails(
   invoice: SkillBridgeInvoiceData,
+  env?: CfEnv,
   assetLoader?: AssetLoader
 ): Promise<DualEmailResult> {
-  const { resend, fromEmail } = getResendConfig();
+  const { resend, fromEmail } = getResendConfig(env);
   const skillBridgeTeamEmail =
-    process.env.SKILLBRIDGE_NOTIFICATION_EMAIL || 'visionarywomen1809@gmail.com';
+    readEnv(env, 'SKILLBRIDGE_NOTIFICATION_EMAIL') || 'visionarywomen1809@gmail.com';
   const pdfBuffer = await generateSkillBridgeInvoicePdf(invoice, assetLoader);
   const pdfFilename = `SkillBridge_Receipt_${invoice.paymentId}.pdf`;
 

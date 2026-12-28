@@ -70,14 +70,14 @@ export const onRequest: CfPagesFunction = async (context) => {
   const stateCode = rawGstin.slice(0, 2);
   const stateName = GST_STATE_CODES[stateCode] || '';
 
-  const apiKey = (
-    process.env.GST_LOOKUP_API_KEY ||
-    process.env.GSTIN_API_KEY ||
-    process.env.GST_API_KEY ||
-    process.env.VITE_GST_LOOKUP_API_KEY ||
-    ''
+  const apiKey = String(
+    context.env.GST_LOOKUP_API_KEY ||
+      context.env.GSTIN_API_KEY ||
+      context.env.GST_API_KEY ||
+      context.env.VITE_GST_LOOKUP_API_KEY ||
+      ''
   ).trim();
-  const customUrl = (process.env.GST_LOOKUP_API_URL || '').trim();
+  const customUrl = String(context.env.GST_LOOKUP_API_URL || '').trim();
   let upstreamStatus: number | undefined;
 
   if (apiKey || customUrl) {

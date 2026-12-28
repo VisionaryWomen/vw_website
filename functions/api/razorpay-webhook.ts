@@ -28,7 +28,7 @@ export const onRequest: CfPagesFunction = async (context) => {
     const rawBody = await context.request.text();
     const signature = context.request.headers.get('x-razorpay-signature') || '';
 
-    if (!signature || !verifyRazorpayWebhookSignature(rawBody, signature)) {
+    if (!signature || !verifyRazorpayWebhookSignature(rawBody, signature, context.env)) {
       return jsonResponse({ error: 'Invalid webhook signature' }, 401);
     }
 
@@ -75,6 +75,7 @@ export const onRequest: CfPagesFunction = async (context) => {
         tierLabel: (notes.tierLabel || '').trim(),
         amountInr,
       },
+      context.env,
       assetLoader
     );
 

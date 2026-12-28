@@ -33,7 +33,7 @@ export const onRequest: CfPagesFunction = async (context) => {
   }
 
   if (offerType === 'wing') {
-    if (!isValidWingCode(code)) {
+    if (!isValidWingCode(code, context.env)) {
       return jsonResponse(
         {
           valid: false,
@@ -49,7 +49,7 @@ export const onRequest: CfPagesFunction = async (context) => {
     });
   }
 
-  if (!isValidSkillBridgeCode(code)) {
+  if (!isValidSkillBridgeCode(code, context.env)) {
     return jsonResponse(
       {
         valid: false,

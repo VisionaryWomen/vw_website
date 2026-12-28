@@ -58,12 +58,18 @@ export const onRequest: CfPagesFunction = async (context) => {
       return jsonResponse({ error: 'Missing Razorpay payment fields.' }, 400);
     }
 
-    const isValid = verifyRazorpayCheckoutSignature(orderId, paymentId, signature, account);
+    const isValid = verifyRazorpayCheckoutSignature(
+      orderId,
+      paymentId,
+      signature,
+      context.env,
+      account
+    );
     if (!isValid) {
       return jsonResponse({ error: 'Invalid payment signature.' }, 400);
     }
 
-    const razorpay = getRazorpayClient(account);
+    const razorpay = getRazorpayClient(context.env, account);
     const payment = await razorpay.payments.fetch(paymentId);
     const notes = (payment.notes || {}) as Record<string, string>;
     const resolvedIsSkillBridge =
@@ -115,7 +121,9 @@ export const onRequest: CfPagesFunction = async (context) => {
       );
     }
 
-    const promoCode = resolvedIsSkillBridge ? getPrimarySkillBridgeCode() : undefined;
+    const promoCode = resolvedIsSkillBridge
+      ? getPrimarySkillBridgeCode(context.env)
+      : undefined;
 
     const emailResult = resolvedIsSkillBridge
       ? await sendSkillBridgeInvoiceEmails(
@@ -137,6 +145,7 @@ export const onRequest: CfPagesFunction = async (context) => {
             organization,
             amountInr,
           },
+          context.env,
           assetLoader
         )
       : await sendPaymentInvoiceEmails(
@@ -159,12 +168,13 @@ export const onRequest: CfPagesFunction = async (context) => {
             tierLabel,
             amountInr,
           },
+          context.env,
           assetLoader
         );
 
     // Optional: also log to Google Sheets if configured
     const sheetsUrl =
-      process.env.GOOGLE_SHEETS_URL || process.env.VITE_GOOGLE_SHEETS_URL;
+      context.env.GOOGLE_SHEETS_URL || context.env.VITE_GOOGLE_SHEETS_URL;
     if (sheetsUrl && !sheetsUrl.includes('YOUR_SCRIPT_ID')) {
       try {
         await fetch(sheetsUrl, {

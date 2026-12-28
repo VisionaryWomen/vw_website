@@ -1,23 +1,39 @@
-import Razorpay from 'razorpay';
-import crypto from 'crypto';
+import crypto from 'node:crypto';
+import type { CfEnv } from './cf.js';
 
 export type RazorpayAccount = 'default' | 'skillbridge';
 
-export function getRazorpayCredentials(account: RazorpayAccount = 'default'): {
+function readEnv(env: CfEnv | undefined, key: string): string {
+  const fromCf = env?.[key];
+  if (typeof fromCf === 'string' && fromCf.trim()) return fromCf.trim();
+  if (typeof process !== 'undefined' && process.env?.[key]) {
+    return String(process.env[key]).trim();
+  }
+  return '';
+}
+
+export function getRazorpayCredentials(
+  env?: CfEnv,
+  account: RazorpayAccount = 'default'
+): {
   keyId: string;
   keySecret: string;
 } {
   if (account === 'skillbridge') {
-    const sbKeyId = process.env.SKILLBRIDGE_RAZORPAY_KEY_ID;
-    const sbKeySecret = process.env.SKILLBRIDGE_RAZORPAY_KEY_SECRET;
+    const sbKeyId =
+      readEnv(env, 'SKILLBRIDGE_RAZORPAY_KEY_ID') ||
+      readEnv(env, 'VITE_SKILLBRIDGE_RAZORPAY_KEY_ID');
+    const sbKeySecret = readEnv(env, 'SKILLBRIDGE_RAZORPAY_KEY_SECRET');
     if (!sbKeyId || !sbKeySecret) {
-      throw new Error('SKILLBRIDGE_RAZORPAY_KEY_ID or SKILLBRIDGE_RAZORPAY_KEY_SECRET is missing.');
+      throw new Error(
+        'SKILLBRIDGE_RAZORPAY_KEY_ID or SKILLBRIDGE_RAZORPAY_KEY_SECRET is missing.'
+      );
     }
     return { keyId: sbKeyId, keySecret: sbKeySecret };
   }
 
-  const keyId = process.env.RAZORPAY_KEY_ID;
-  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  const keyId = readEnv(env, 'RAZORPAY_KEY_ID') || readEnv(env, 'VITE_RAZORPAY_KEY_ID');
+  const keySecret = readEnv(env, 'RAZORPAY_KEY_SECRET');
 
   if (!keyId || !keySecret) {
     throw new Error('RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is missing.');
@@ -26,24 +42,101 @@ export function getRazorpayCredentials(account: RazorpayAccount = 'default'): {
   return { keyId, keySecret };
 }
 
-export function getRazorpayClient(account: RazorpayAccount = 'default'): Razorpay {
-  const { keyId, keySecret } = getRazorpayCredentials(account);
+interface RazorpayOrderResponse {
+  id: string;
+  amount: number;
+  currency: string;
+  receipt?: string;
+}
 
-  return new Razorpay({
-    key_id: keyId,
-    key_secret: keySecret,
+interface RazorpayPaymentResponse {
+  id: string;
+  order_id?: string;
+  amount?: number;
+  email?: string;
+  contact?: string | number;
+  notes?: Record<string, string>;
+}
+
+async function razorpayRequest<T>(
+  env: CfEnv | undefined,
+  account: RazorpayAccount,
+  path: string,
+  options: { method: 'GET' | 'POST'; body?: unknown }
+): Promise<T> {
+  const { keyId, keySecret } = getRazorpayCredentials(env, account);
+  const auth = Buffer.from(`${keyId}:${keySecret}`, 'utf8').toString('base64');
+
+  const res = await fetch(`https://api.razorpay.com/v1${path}`, {
+    method: options.method,
+    headers: {
+      Authorization: `Basic ${auth}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
   });
+
+  const text = await res.text();
+  let json: unknown = {};
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch {
+    json = {};
+  }
+
+  if (!res.ok) {
+    const errObj = json as { error?: { description?: string; code?: string } };
+    throw new Error(
+      errObj?.error?.description ||
+        `Razorpay API error (${res.status}): ${text || res.statusText}`
+    );
+  }
+
+  return json as T;
+}
+
+export function getRazorpayClient(
+  env?: CfEnv,
+  account: RazorpayAccount = 'default'
+) {
+  return {
+    orders: {
+      create(payload: {
+        amount: number;
+        currency: string;
+        receipt: string;
+        notes: Record<string, string>;
+      }): Promise<RazorpayOrderResponse> {
+        return razorpayRequest<RazorpayOrderResponse>(env, account, '/orders', {
+          method: 'POST',
+          body: payload,
+        });
+      },
+    },
+    payments: {
+      fetch(paymentId: string): Promise<RazorpayPaymentResponse> {
+        return razorpayRequest<RazorpayPaymentResponse>(
+          env,
+          account,
+          `/payments/${encodeURIComponent(paymentId)}`,
+          { method: 'GET' }
+        );
+      },
+    },
+  };
 }
 
 export function verifyRazorpayCheckoutSignature(
   orderId: string,
   paymentId: string,
   signature: string,
+  env?: CfEnv,
   account: RazorpayAccount = 'default'
 ): boolean {
   let keySecret: string;
   try {
-    keySecret = getRazorpayCredentials(account).keySecret;
+    keySecret = getRazorpayCredentials(env, account).keySecret;
   } catch {
     return false;
   }
@@ -62,9 +155,10 @@ export function verifyRazorpayCheckoutSignature(
 
 export function verifyRazorpayWebhookSignature(
   rawBody: string,
-  signature: string
+  signature: string,
+  env?: CfEnv
 ): boolean {
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  const webhookSecret = readEnv(env, 'RAZORPAY_WEBHOOK_SECRET');
   if (!webhookSecret) return false;
 
   const expected = crypto
@@ -109,16 +203,30 @@ function isValidPromoCode(
   return allowedCodes.includes(normalized);
 }
 
-export function isValidSkillBridgeCode(code: string | undefined): boolean {
-  return isValidPromoCode(code, process.env.SKILLBRIDGE_PROMO_CODES, 'SB50');
+export function isValidSkillBridgeCode(
+  code: string | undefined,
+  env?: CfEnv
+): boolean {
+  return isValidPromoCode(
+    code,
+    readEnv(env, 'SKILLBRIDGE_PROMO_CODES') || undefined,
+    'SB50'
+  );
 }
 
-export function isValidWingCode(code: string | undefined): boolean {
-  return isValidPromoCode(code, process.env.WING_PROMO_CODES, 'WM25');
+export function isValidWingCode(
+  code: string | undefined,
+  env?: CfEnv
+): boolean {
+  return isValidPromoCode(
+    code,
+    readEnv(env, 'WING_PROMO_CODES') || undefined,
+    'WM25'
+  );
 }
 
-export function getPrimarySkillBridgeCode(): string {
-  const raw = process.env.SKILLBRIDGE_PROMO_CODES || 'SB50';
+export function getPrimarySkillBridgeCode(env?: CfEnv): string {
+  const raw = readEnv(env, 'SKILLBRIDGE_PROMO_CODES') || 'SB50';
   return raw.split(',')[0]?.trim().toUpperCase() || 'SB50';
 }
 

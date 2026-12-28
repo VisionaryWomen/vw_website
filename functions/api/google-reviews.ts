@@ -22,8 +22,8 @@ interface FindPlaceResponse {
   candidates?: Array<{ place_id?: string }>;
 }
 
-async function resolvePlaceId(apiKey: string): Promise<string | null> {
-  const configured = (process.env.GOOGLE_PLACE_ID || '').trim();
+async function resolvePlaceId(apiKey: string, configuredPlaceId?: string): Promise<string | null> {
+  const configured = String(configuredPlaceId || '').trim();
   if (configured) return configured;
 
   const query = encodeURIComponent('Visionary Women Surat');
@@ -46,7 +46,7 @@ export const onRequest: CfPagesFunction = async (context) => {
 
   syncProcessEnv(context.env);
 
-  const apiKey = (process.env.GOOGLE_PLACES_API_KEY || '').trim();
+  const apiKey = String(context.env.GOOGLE_PLACES_API_KEY || '').trim();
   if (!apiKey) {
     return jsonResponse({ live: false }, 200, {
       'Cache-Control': 's-maxage=300',
@@ -54,7 +54,12 @@ export const onRequest: CfPagesFunction = async (context) => {
   }
 
   try {
-    const placeId = await resolvePlaceId(apiKey);
+    const placeId = await resolvePlaceId(
+      apiKey,
+      typeof context.env.GOOGLE_PLACE_ID === 'string'
+        ? context.env.GOOGLE_PLACE_ID
+        : undefined
+    );
     if (!placeId) {
       return jsonResponse({ live: false });
     }

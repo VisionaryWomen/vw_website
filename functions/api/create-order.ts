@@ -76,7 +76,7 @@ export const onRequest: CfPagesFunction = async (context) => {
     if (!isSkillBridgeMembership) {
       if (
         (tierId === 'skillbridge' || tierLabel.toLowerCase().includes('skillbridge')) &&
-        !isValidSkillBridgeCode(promoCode)
+        !isValidSkillBridgeCode(promoCode, context.env)
       ) {
         return jsonResponse(
           { error: 'Valid SkillBridge promo code is required for the 50% OFF fee.' },
@@ -86,7 +86,7 @@ export const onRequest: CfPagesFunction = async (context) => {
 
       if (
         (tierId === 'wing' || tierLabel.toLowerCase().includes('wing')) &&
-        !isValidWingCode(promoCode)
+        !isValidWingCode(promoCode, context.env)
       ) {
         return jsonResponse(
           { error: 'Valid Wing Member promo code is required for the 25% OFF fee.' },
@@ -106,8 +106,8 @@ export const onRequest: CfPagesFunction = async (context) => {
       return jsonResponse({ error: 'Invalid payment amount.' }, 400);
     }
 
-    const razorpay = getRazorpayClient(account);
-    const { keyId } = getRazorpayCredentials(account);
+    const razorpay = getRazorpayClient(context.env, account);
+    const { keyId } = getRazorpayCredentials(context.env, account);
     const amountPaise = Math.round(amountInr * 100);
     const receipt = `${isSkillBridgeMembership ? 'sb' : 'vw'}_${Date.now()}`.slice(0, 40);
 
