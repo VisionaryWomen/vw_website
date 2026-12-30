@@ -227,6 +227,8 @@ export const COURSE_SECTIONS: CourseSectionGroup[] = [
           'US financial statements, reporting packages & offshore client readiness',
         ],
         certification: 'Certificate of participation from Team Visionary Women',
+        pdfUrl: '/courses/us-offshore-accounting.pdf',
+        pdfFileName: 'Course_Outline_US_Offshore_Accounting.pdf',
       },
     ],
   },
