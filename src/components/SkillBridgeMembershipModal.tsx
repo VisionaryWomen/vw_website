@@ -366,7 +366,7 @@ export const SkillBridgeMembershipModal: React.FC<SkillBridgeMembershipModalProp
         prefill: {
           name: studentName.trim(),
           email: studentEmail.trim(),
-          contact: fullWhatsappNumber,
+          contact: fullWhatsappNumber.replace(/\s+/g, ''),
         },
         theme: {
           color: '#172D55',
@@ -949,6 +949,17 @@ export const SkillBridgeMembershipModal: React.FC<SkillBridgeMembershipModalProp
                     </div>
                   )}
                 </div>
+
+                {country !== 'India' && (
+                  <div className="flex items-start gap-2 rounded-xl bg-brand-navy/5 border border-brand-navy/15 px-3.5 py-2.5 text-xs text-brand-navy">
+                    <Globe className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                    <span>
+                      <strong>International Payment ({country}):</strong> Pay securely using
+                      your international Visa, Mastercard, or American Express card. Billed in
+                      INR and converted automatically by your card issuer.
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
                   <button

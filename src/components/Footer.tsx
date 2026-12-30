@@ -1,12 +1,20 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Phone, Mail, MapPin, ArrowUp, ExternalLink, Linkedin, Youtube, MessageCircle, Star, Globe } from 'lucide-react';
 import { BRAND_INFO, SERVICES_DATA, SOCIAL_LINKS, USEFUL_LINKS } from '../data/content';
+import { PolicyModal, PolicyType } from './PolicyModal';
 
 interface FooterProps {
   onOpenContact?: (mode?: string) => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({ onOpenContact }) => {
+  const [policyModalOpen, setPolicyModalOpen] = useState(false);
+  const [activePolicy, setActivePolicy] = useState<PolicyType>('privacy');
+
+  const openPolicy = (policy: PolicyType) => {
+    setActivePolicy(policy);
+    setPolicyModalOpen(true);
+  };
   const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 
   const scrollTo = (id: string) => {
@@ -206,6 +214,30 @@ export const Footer: React.FC<FooterProps> = ({ onOpenContact }) => {
             <span>© {new Date().getFullYear()} Visionary Women™. All rights reserved.</span>
             <span className="hidden sm:inline">·</span>
             <span>Founder: {BRAND_INFO.founder.name}</span>
+            <span className="hidden sm:inline">·</span>
+            <button
+              type="button"
+              onClick={() => openPolicy('privacy')}
+              className="hover:text-brand-gold underline underline-offset-2 transition-colors"
+            >
+              Privacy Policy
+            </button>
+            <span>·</span>
+            <button
+              type="button"
+              onClick={() => openPolicy('terms')}
+              className="hover:text-brand-gold underline underline-offset-2 transition-colors"
+            >
+              Terms &amp; Conditions
+            </button>
+            <span>·</span>
+            <button
+              type="button"
+              onClick={() => openPolicy('refund')}
+              className="hover:text-brand-gold underline underline-offset-2 transition-colors"
+            >
+              Refund Policy
+            </button>
           </div>
           <button
             type="button"
@@ -218,6 +250,13 @@ export const Footer: React.FC<FooterProps> = ({ onOpenContact }) => {
           </button>
         </div>
       </div>
+
+      <PolicyModal
+        isOpen={policyModalOpen}
+        activePolicy={activePolicy}
+        onSelectPolicy={setActivePolicy}
+        onClose={() => setPolicyModalOpen(false)}
+      />
 
     </footer>
   );

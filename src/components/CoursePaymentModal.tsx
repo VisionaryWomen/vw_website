@@ -380,7 +380,7 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
         prefill: {
           name: studentName.trim(),
           email: studentEmail.trim(),
-          contact: fullWhatsappNumber,
+          contact: fullWhatsappNumber.replace(/\s+/g, ''),
         },
         theme: {
           color: '#172D55',
@@ -1104,7 +1104,7 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
                   <div className="p-3 rounded-xl bg-brand-bgAlt border border-brand-border/80 flex flex-col items-center gap-1.5">
                     <CreditCard className="w-5 h-5 text-brand-navy" />
                     <span className="font-semibold text-brand-text leading-tight">
-                      Debit / Credit Card
+                      Domestic &amp; Int&apos;l Cards
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-brand-bgAlt border border-brand-border/80 flex flex-col items-center gap-1.5">
@@ -1114,6 +1114,16 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
                     </span>
                   </div>
                 </div>
+                {country !== 'India' && (
+                  <div className="flex items-start gap-2 rounded-lg bg-brand-navy/5 border border-brand-navy/15 px-3 py-2 text-[11px] text-brand-navy">
+                    <Globe className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
+                    <span>
+                      <strong>International Payment ({country}):</strong> Pay securely using
+                      your Visa, Mastercard, or American Express card. Amount is billed in INR
+                      and your bank automatically converts it to your local currency.
+                    </span>
+                  </div>
+                )}
               </div>
 
               <button
