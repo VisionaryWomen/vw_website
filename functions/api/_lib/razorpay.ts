@@ -47,6 +47,7 @@ interface RazorpayOrderResponse {
   amount: number;
   currency: string;
   receipt?: string;
+  notes?: Record<string, string>;
 }
 
 interface RazorpayPaymentResponse {
@@ -113,6 +114,14 @@ export function getRazorpayClient(
           body: payload,
         });
       },
+      fetch(orderId: string): Promise<RazorpayOrderResponse> {
+        return razorpayRequest<RazorpayOrderResponse>(
+          env,
+          account,
+          `/orders/${encodeURIComponent(orderId)}`,
+          { method: 'GET' }
+        );
+      },
     },
     payments: {
       fetch(paymentId: string): Promise<RazorpayPaymentResponse> {
@@ -153,16 +162,11 @@ export function verifyRazorpayCheckoutSignature(
   return crypto.timingSafeEqual(expectedBuf, signatureBuf);
 }
 
-export function verifyRazorpayWebhookSignature(
-  rawBody: string,
-  signature: string,
-  env?: CfEnv
-): boolean {
-  const webhookSecret = readEnv(env, 'RAZORPAY_WEBHOOK_SECRET');
-  if (!webhookSecret) return false;
+function verifyHmacSha256(rawBody: string, signature: string, secret: string): boolean {
+  if (!secret || !signature) return false;
 
   const expected = crypto
-    .createHmac('sha256', webhookSecret)
+    .createHmac('sha256', secret)
     .update(rawBody)
     .digest('hex');
 
@@ -171,6 +175,32 @@ export function verifyRazorpayWebhookSignature(
   if (expectedBuf.length !== signatureBuf.length) return false;
 
   return crypto.timingSafeEqual(expectedBuf, signatureBuf);
+}
+
+export function verifyRazorpayWebhookSignature(
+  rawBody: string,
+  signature: string,
+  env?: CfEnv
+): boolean {
+  return verifyRazorpayWebhookAccount(rawBody, signature, env) !== null;
+}
+
+export function verifyRazorpayWebhookAccount(
+  rawBody: string,
+  signature: string,
+  env?: CfEnv
+): RazorpayAccount | null {
+  const defaultSecret = readEnv(env, 'RAZORPAY_WEBHOOK_SECRET');
+  if (verifyHmacSha256(rawBody, signature, defaultSecret)) {
+    return 'default';
+  }
+
+  const skillbridgeSecret = readEnv(env, 'SKILLBRIDGE_RAZORPAY_WEBHOOK_SECRET');
+  if (verifyHmacSha256(rawBody, signature, skillbridgeSecret)) {
+    return 'skillbridge';
+  }
+
+  return null;
 }
 
 export function formatISTDateTime(date = new Date()): string {

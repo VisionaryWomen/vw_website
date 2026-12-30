@@ -60,15 +60,11 @@ export function verifyRazorpayCheckoutSignature(
   return crypto.timingSafeEqual(expectedBuf, signatureBuf);
 }
 
-export function verifyRazorpayWebhookSignature(
-  rawBody: string,
-  signature: string
-): boolean {
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
-  if (!webhookSecret) return false;
+function verifyHmacSha256(rawBody: string, signature: string, secret: string): boolean {
+  if (!secret || !signature) return false;
 
   const expected = crypto
-    .createHmac('sha256', webhookSecret)
+    .createHmac('sha256', secret)
     .update(rawBody)
     .digest('hex');
 
@@ -77,6 +73,30 @@ export function verifyRazorpayWebhookSignature(
   if (expectedBuf.length !== signatureBuf.length) return false;
 
   return crypto.timingSafeEqual(expectedBuf, signatureBuf);
+}
+
+export function verifyRazorpayWebhookSignature(
+  rawBody: string,
+  signature: string
+): boolean {
+  return verifyRazorpayWebhookAccount(rawBody, signature) !== null;
+}
+
+export function verifyRazorpayWebhookAccount(
+  rawBody: string,
+  signature: string
+): RazorpayAccount | null {
+  const defaultSecret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
+  if (verifyHmacSha256(rawBody, signature, defaultSecret)) {
+    return 'default';
+  }
+
+  const skillbridgeSecret = process.env.SKILLBRIDGE_RAZORPAY_WEBHOOK_SECRET || '';
+  if (verifyHmacSha256(rawBody, signature, skillbridgeSecret)) {
+    return 'skillbridge';
+  }
+
+  return null;
 }
 
 export function formatISTDateTime(date = new Date()): string {

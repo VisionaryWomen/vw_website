@@ -7,13 +7,18 @@ import {
 import {
   buildInvoiceNumber,
   formatISTDateTime,
-  verifyRazorpayWebhookSignature,
+  getPrimarySkillBridgeCode,
+  getRazorpayClient,
+  verifyRazorpayWebhookAccount,
 } from './_lib/razorpay.js';
-import { sendPaymentInvoiceEmails } from './_lib/mailer.js';
+import {
+  sendPaymentInvoiceEmails,
+  sendSkillBridgeInvoiceEmails,
+} from './_lib/mailer.js';
 
 /**
  * Razorpay Webhook safety net (`payment.captured`).
- * Ensures both Student & Team Member receive the Visionary Women(TM) PDF invoice
+ * Ensures both Student/Member & Team receive the official PDF invoice
  * even if the user closes the browser immediately after paying.
  */
 export const onRequest: CfPagesFunction = async (context) => {
@@ -28,7 +33,8 @@ export const onRequest: CfPagesFunction = async (context) => {
     const rawBody = await context.request.text();
     const signature = context.request.headers.get('x-razorpay-signature') || '';
 
-    if (!signature || !verifyRazorpayWebhookSignature(rawBody, signature, context.env)) {
+    const webhookAccount = verifyRazorpayWebhookAccount(rawBody, signature, context.env);
+    if (!signature || !webhookAccount) {
       return jsonResponse({ error: 'Invalid webhook signature' }, 401);
     }
 
@@ -42,7 +48,28 @@ export const onRequest: CfPagesFunction = async (context) => {
       return jsonResponse({ error: 'Missing payment entity' }, 400);
     }
 
-    const notes = (payment.notes || {}) as Record<string, string>;
+    let notes = (payment.notes || {}) as Record<string, string>;
+    const paymentId = String(payment.id);
+    const orderId = String(payment.order_id || '');
+
+    if (orderId && (!notes.studentEmail || !notes.studentName)) {
+      try {
+        const accountForFetch =
+          webhookAccount === 'skillbridge' || notes.paymentType === 'skillbridge'
+            ? 'skillbridge'
+            : 'default';
+        const order = await getRazorpayClient(context.env, accountForFetch).orders.fetch(orderId);
+        if (order?.notes) {
+          notes = { ...order.notes, ...notes };
+        }
+      } catch (fetchErr) {
+        console.warn('Webhook order notes fallback skipped:', fetchErr);
+      }
+    }
+
+    const isSkillBridge =
+      webhookAccount === 'skillbridge' || notes.paymentType === 'skillbridge';
+
     const studentEmail = (notes.studentEmail || payment.email || '').trim();
     if (!studentEmail) {
       return jsonResponse({
@@ -51,35 +78,72 @@ export const onRequest: CfPagesFunction = async (context) => {
       });
     }
 
-    const paymentId = String(payment.id);
-    const orderId = String(payment.order_id || '-');
     const amountInr = Number(payment.amount || 0) / 100;
+    const issuedAtIST = formatISTDateTime();
+    const studentName = (notes.studentName || 'Student').trim();
+    const studentPhone = (notes.studentPhone || String(payment.contact || '')).trim();
+    const studentAddress = (notes.studentAddress || '').trim();
+    const pinCode = (notes.pinCode || '').trim();
+    const cityState = (notes.cityState || '').trim();
+    const country = (notes.country || '').trim();
+    const gstin = (notes.gstin || '').trim().toUpperCase();
+    const qualification = (notes.qualification || '').trim();
+    const organization = (notes.organization || '').trim();
 
-    await sendPaymentInvoiceEmails(
-      {
-        invoiceNumber: buildInvoiceNumber(paymentId),
-        issuedAtIST: formatISTDateTime(),
-        paymentId,
-        orderId,
-        studentName: (notes.studentName || 'Student').trim(),
-        studentEmail,
-        studentPhone: (notes.studentPhone || String(payment.contact || '')).trim(),
-        studentAddress: (notes.studentAddress || '').trim(),
-        pinCode: (notes.pinCode || '').trim(),
-        cityState: (notes.cityState || '').trim(),
-        country: (notes.country || '').trim(),
-        gstin: (notes.gstin || '').trim(),
-        qualification: (notes.qualification || '').trim(),
-        organization: (notes.organization || '').trim(),
-        courseTitle: (notes.courseTitle || 'Visionary Women Course').trim(),
-        tierLabel: (notes.tierLabel || '').trim(),
-        amountInr,
-      },
-      context.env,
-      assetLoader
-    );
+    if (isSkillBridge) {
+      await sendSkillBridgeInvoiceEmails(
+        {
+          invoiceNumber: buildInvoiceNumber(paymentId, 'SB'),
+          issuedAtIST,
+          paymentId,
+          orderId: orderId || '-',
+          promoCode: getPrimarySkillBridgeCode(context.env),
+          studentName,
+          studentEmail,
+          studentPhone,
+          studentAddress,
+          pinCode,
+          cityState,
+          country,
+          gstin,
+          qualification,
+          organization,
+          amountInr,
+        },
+        context.env,
+        assetLoader
+      );
+    } else {
+      await sendPaymentInvoiceEmails(
+        {
+          invoiceNumber: buildInvoiceNumber(paymentId, 'VW'),
+          issuedAtIST,
+          paymentId,
+          orderId: orderId || '-',
+          studentName,
+          studentEmail,
+          studentPhone,
+          studentAddress,
+          pinCode,
+          cityState,
+          country,
+          gstin,
+          qualification,
+          organization,
+          courseTitle: (notes.courseTitle || 'Visionary Women Course').trim(),
+          tierLabel: (notes.tierLabel || '').trim(),
+          amountInr,
+        },
+        context.env,
+        assetLoader
+      );
+    }
 
-    return jsonResponse({ received: true, processed: paymentId });
+    return jsonResponse({
+      received: true,
+      processed: paymentId,
+      account: isSkillBridge ? 'skillbridge' : 'default',
+    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Webhook processing failed.';
