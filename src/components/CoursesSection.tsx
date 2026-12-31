@@ -13,11 +13,14 @@ import {
   BadgePercent,
   ExternalLink,
   ChevronsUpDown,
-  CreditCard
+  CreditCard,
+  ShoppingCart,
+  Check
 } from 'lucide-react';
 import { COURSE_SECTIONS, CourseItem, isCourseLive } from '../data/courses';
 import { CoursePaymentModal } from './CoursePaymentModal';
 import { SkillBridgeLogo } from './SkillBridgeLogo';
+import { useCart, parseCourseAmountInr } from '../context/CartContext';
 
 interface CoursesSectionProps {
   onOpenContact: (mode?: string, serviceTitle?: string) => void;
@@ -144,6 +147,7 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
   const [activeFilter, setActiveFilter] = useState<'all' | 'live' | 'pre-recorded'>('all');
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [payingCourse, setPayingCourse] = useState<CourseItem | null>(null);
+  const { addItem, isInCart, openCart, removeItems } = useCart();
 
   // Open enrollment modal directly when visited with ?enroll=<course-id> or #enroll-<course-id>
   useEffect(() => {
@@ -516,6 +520,35 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
                           <span />
                         )}
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+                          {parseCourseAmountInr(course) > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isInCart(course.id)) {
+                                  openCart();
+                                } else {
+                                  addItem(course);
+                                }
+                              }}
+                              className={`inline-flex items-center justify-center space-x-2 min-h-[48px] px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors w-full sm:w-auto ${
+                                isInCart(course.id)
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                  : 'border-brand-gold bg-brand-gold/10 text-brand-navy hover:bg-brand-gold/25'
+                              }`}
+                            >
+                              {isInCart(course.id) ? (
+                                <>
+                                  <Check className="w-4 h-4 text-emerald-700" />
+                                  <span>In Cart · View</span>
+                                </>
+                              ) : (
+                                <>
+                                  <ShoppingCart className="w-4 h-4" />
+                                  <span>Add to Cart</span>
+                                </>
+                              )}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setPayingCourse(course)}
@@ -546,6 +579,7 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
       <CoursePaymentModal
         isOpen={Boolean(payingCourse)}
         course={payingCourse}
+        onPaymentSuccess={(purchasedIds) => removeItems(purchasedIds)}
         onClose={() => {
           setPayingCourse(null);
           const url = new URL(window.location.href);

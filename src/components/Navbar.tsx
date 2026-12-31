@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Menu, X, ArrowRight, Phone, Briefcase, GraduationCap, Send } from 'lucide-react';
+import { Menu, X, ArrowRight, Phone, Briefcase, GraduationCap, Send, ShoppingCart } from 'lucide-react';
 import { BRAND_INFO } from '../data/content';
+import { useCart } from '../context/CartContext';
 
 interface NavbarProps {
   onOpenContact: (mode?: string) => void;
@@ -10,6 +11,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenContact }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('');
+  const { totalItems, openCart } = useCart();
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 20);
@@ -144,6 +146,19 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenContact }) => {
                 <span className="hidden xl:inline">{BRAND_INFO.phone}</span>
               </a>
               <button
+                type="button"
+                onClick={openCart}
+                aria-label={`Open course cart (${totalItems} items)`}
+                className="relative inline-flex items-center justify-center w-10 h-10 rounded-xl border border-brand-border bg-white text-brand-navy hover:bg-brand-bgAlt hover:border-brand-navy/30 transition-colors"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                {totalItems > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-brand-gold text-brand-navy text-[11px] font-extrabold flex items-center justify-center shadow-sm border border-white">
+                    {totalItems}
+                  </span>
+                )}
+              </button>
+              <button
                 onClick={() => onOpenContact('business')}
                 className="btn-gold flex items-center space-x-2 whitespace-nowrap"
               >
@@ -152,11 +167,27 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenContact }) => {
               </button>
             </div>
 
-            {/* Mobile: Phone + Menu toggle (48x48px touch targets) */}
-            <div className="lg:hidden flex items-center gap-2">
+            {/* Mobile: Cart + Phone + Menu toggle (48x48px touch targets) */}
+            <div className="lg:hidden flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  openCart();
+                }}
+                aria-label={`Open course cart (${totalItems} items)`}
+                className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-brand-navy hover:bg-brand-bgAlt transition-colors"
+              >
+                <ShoppingCart className="w-5 h-5" />
+                {totalItems > 0 && (
+                  <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-gold text-brand-navy text-[10px] font-extrabold flex items-center justify-center shadow-sm border border-white">
+                    {totalItems}
+                  </span>
+                )}
+              </button>
               <a
                 href={`tel:${BRAND_INFO.phone}`}
-                className="min-w-[48px] min-h-[48px] flex items-center justify-center rounded-xl text-brand-muted hover:text-brand-navy hover:bg-brand-bgAlt transition-colors"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-brand-muted hover:text-brand-navy hover:bg-brand-bgAlt transition-colors"
                 aria-label="Call us"
               >
                 <Phone className="w-5 h-5" />

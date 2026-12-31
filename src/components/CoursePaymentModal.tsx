@@ -27,6 +27,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { CourseItem } from '../data/courses';
+import { parseCourseAmountInr } from '../context/CartContext';
 import {
   WHATSAPP_COUNTRY_CODES,
   COUNTRIES,
@@ -122,19 +123,48 @@ function extractBasePlans(course: CourseItem | null): BasePlan[] {
 
 interface CoursePaymentModalProps {
   isOpen: boolean;
-  course: CourseItem | null;
+  course?: CourseItem | null;
+  courses?: CourseItem[];
   onClose: () => void;
+  onPaymentSuccess?: (purchasedCourseIds: string[]) => void;
 }
 
 export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
   isOpen,
-  course,
+  course = null,
+  courses,
   onClose,
+  onPaymentSuccess,
 }) => {
-  const basePlans = useMemo(() => extractBasePlans(course), [course]);
-  const supportsMemberOffers = Boolean(
-    course?.priceNote?.toLowerCase().includes('50% off') ||
-      course?.priceNote?.toLowerCase().includes('wing')
+  const checkoutCourses = useMemo(
+    () => (courses && courses.length > 0 ? courses : course ? [course] : []),
+    [courses, course]
+  );
+  const isMultiCourse = checkoutCourses.length > 1;
+  const primaryCourse = checkoutCourses[0] || null;
+
+  const basePlans = useMemo(() => {
+    if (isMultiCourse) {
+      const total = checkoutCourses.reduce((sum, c) => sum + parseCourseAmountInr(c), 0);
+      return [
+        {
+          id: 'cart-bundle',
+          label: `${checkoutCourses.length} Courses Bundle`,
+          amountInr: total > 0 ? total : 1099,
+        },
+      ];
+    }
+    return extractBasePlans(primaryCourse);
+  }, [isMultiCourse, checkoutCourses, primaryCourse]);
+
+  const supportsMemberOffers = useMemo(
+    () =>
+      checkoutCourses.some(
+        (c) =>
+          c.priceNote?.toLowerCase().includes('50% off') ||
+          c.priceNote?.toLowerCase().includes('wing')
+      ),
+    [checkoutCourses]
   );
 
   const [step, setStep] = useState<'details' | 'payment' | 'success'>('details');
@@ -240,14 +270,35 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, status, onClose]);
 
-  if (!isOpen || !course) return null;
+  if (!isOpen || checkoutCourses.length === 0 || !primaryCourse) return null;
 
   const activePlan = basePlans.find((p) => p.id === selectedPlanId) || basePlans[0];
   const originalInr = activePlan.amountInr;
   const discountRate =
     memberOffer === 'skillbridge' ? 0.5 : memberOffer === 'wing' ? 0.25 : 0;
-  const finalInr =
-    discountRate > 0 ? Math.ceil(originalInr * (1 - discountRate)) : originalInr;
+
+  const finalInr = isMultiCourse
+    ? checkoutCourses.reduce((sum, c) => {
+        const base = parseCourseAmountInr(c);
+        const cSupportsSB = Boolean(c.priceNote?.toLowerCase().includes('50% off'));
+        const cSupportsWing = Boolean(c.priceNote?.toLowerCase().includes('wing'));
+        const rate =
+          memberOffer === 'skillbridge' && cSupportsSB
+            ? 0.5
+            : memberOffer === 'wing' && cSupportsWing
+              ? 0.25
+              : 0;
+        return sum + (rate > 0 ? Math.ceil(base * (1 - rate)) : base);
+      }, 0)
+    : discountRate > 0
+      ? Math.ceil(originalInr * (1 - discountRate))
+      : originalInr;
+
+  const combinedCourseId = checkoutCourses.map((c) => c.id).join(', ');
+  const combinedCourseTitle = isMultiCourse
+    ? checkoutCourses.map((c) => c.title).join(' + ')
+    : primaryCourse.title;
+
   const tierId = memberOffer === 'none' ? activePlan.id : memberOffer;
   const tierLabel =
     memberOffer === 'skillbridge'
@@ -346,8 +397,8 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          courseId: course.id,
-          courseTitle: course.title,
+          courseId: combinedCourseId,
+          courseTitle: combinedCourseTitle,
           tierId,
           tierLabel,
           promoCode: memberOffer !== 'none' ? promoCode.trim() : '',
@@ -374,7 +425,7 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
         amount: orderData.amount,
         currency: orderData.currency || 'INR',
         name: 'Visionary Women™',
-        description: `${course.title} (${tierLabel})`,
+        description: `${combinedCourseTitle} (${tierLabel})`.slice(0, 250),
         image: '/assets/vw-logo-tm.png',
         order_id: orderData.orderId,
         prefill: {
@@ -407,7 +458,7 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
                 country,
                 qualification: qualification.trim(),
                 organization: organization.trim(),
-                courseTitle: course.title,
+                courseTitle: combinedCourseTitle,
                 tierLabel,
               }),
             });
@@ -424,6 +475,7 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
             });
             setStatus('idle');
             setStep('success');
+            onPaymentSuccess?.(checkoutCourses.map((c) => c.id));
           } catch (err) {
             setErrorMsg(
               err instanceof Error
@@ -485,7 +537,9 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
                   Visionary Women™ · Enrollment
                 </div>
                 <h2 className="text-sm sm:text-base font-bold text-white truncate">
-                  {course.title}
+                  {isMultiCourse
+                    ? `${checkoutCourses.length} Courses Selected`
+                    : primaryCourse.title}
                 </h2>
               </div>
             </div>
@@ -518,31 +572,62 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
             </div>
 
             <div className="space-y-2.5 pt-3 border-t border-white/10">
-              {course.badge && (
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-brand-gold/20 border border-brand-gold/40 text-brand-gold text-[10px] font-bold uppercase tracking-wider">
-                  {course.badge}
-                </span>
+              {isMultiCourse ? (
+                <>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-brand-gold/20 border border-brand-gold/40 text-brand-gold text-[10px] font-bold uppercase tracking-wider">
+                    Cart Checkout · {checkoutCourses.length} Courses
+                  </span>
+                  <h2
+                    id="course-payment-modal-title"
+                    className="text-lg font-bold leading-snug text-white"
+                  >
+                    Selected Courses
+                  </h2>
+                  <ul className="space-y-2 max-h-44 overflow-y-auto pr-1 text-xs">
+                    {checkoutCourses.map((c) => (
+                      <li
+                        key={c.id}
+                        className="flex items-start justify-between gap-2 rounded-lg bg-white/10 px-2.5 py-2 border border-white/10"
+                      >
+                        <span className="text-white/95 font-medium leading-snug">
+                          {c.title}
+                        </span>
+                        <span className="text-brand-gold font-bold whitespace-nowrap">
+                          ₹{parseCourseAmountInr(c).toLocaleString('en-IN')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <>
+                  {primaryCourse.badge && (
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-brand-gold/20 border border-brand-gold/40 text-brand-gold text-[10px] font-bold uppercase tracking-wider">
+                      {primaryCourse.badge}
+                    </span>
+                  )}
+                  <h2
+                    id="course-payment-modal-title"
+                    className="text-lg font-bold leading-snug text-white"
+                  >
+                    {primaryCourse.title}
+                  </h2>
+                  <div className="space-y-1.5 text-xs text-white/80">
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-3.5 h-3.5 text-brand-gold flex-shrink-0" />
+                      <span>{primaryCourse.duration}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Monitor className="w-3.5 h-3.5 text-brand-gold flex-shrink-0" />
+                      <span>{primaryCourse.mode}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Video className="w-3.5 h-3.5 text-brand-gold flex-shrink-0" />
+                      <span>30-Day Recording Access Included</span>
+                    </div>
+                  </div>
+                </>
               )}
-              <h2
-                id="course-payment-modal-title"
-                className="text-lg font-bold leading-snug text-white"
-              >
-                {course.title}
-              </h2>
-              <div className="space-y-1.5 text-xs text-white/80">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-3.5 h-3.5 text-brand-gold flex-shrink-0" />
-                  <span>{course.duration}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Monitor className="w-3.5 h-3.5 text-brand-gold flex-shrink-0" />
-                  <span>{course.mode}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Video className="w-3.5 h-3.5 text-brand-gold flex-shrink-0" />
-                  <span>30-Day Recording Access Included</span>
-                </div>
-              </div>
             </div>
 
             {/* Fee Breakdown */}
@@ -1162,7 +1247,7 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
                   Enrollment Confirmed!
                 </h3>
                 <p className="text-sm text-brand-muted mt-1">
-                  Welcome to <strong>{course.title}</strong>.
+                  Welcome to <strong>{combinedCourseTitle}</strong>.
                 </p>
               </div>
 

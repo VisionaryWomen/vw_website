@@ -18,12 +18,18 @@ import { SkillBridgePopup } from './components/SkillBridgePopup';
 import { SkillBridgeMembershipModal } from './components/SkillBridgeMembershipModal';
 import { NewBatchChatPopup } from './components/NewBatchChatPopup';
 import { CustomCursor } from './components/CustomCursor';
+import { CartProvider, useCart } from './context/CartContext';
+import { CartDrawer } from './components/CartDrawer';
+import { CoursePaymentModal } from './components/CoursePaymentModal';
+import { CourseItem } from './data/courses';
 
-export function App() {
+function AppContent() {
   const [contactMode, setContactMode] = useState<string>('business');
   const [selectedServiceForInquiry, setSelectedServiceForInquiry] = useState<string>('');
   const [contactTriggerKey, setContactTriggerKey] = useState<number>(0);
   const [isSkillBridgeModalOpen, setIsSkillBridgeModalOpen] = useState<boolean>(false);
+  const [cartCheckoutCourses, setCartCheckoutCourses] = useState<CourseItem[]>([]);
+  const { removeItems } = useCart();
 
   const handleOpenContact = (mode: string = 'business', serviceTitle: string = '') => {
     setContactMode(mode);
@@ -114,7 +120,26 @@ export function App() {
         isOpen={isSkillBridgeModalOpen}
         onClose={() => setIsSkillBridgeModalOpen(false)}
       />
+
+      {/* Slide-over Course Cart Drawer */}
+      <CartDrawer onCheckout={(courses) => setCartCheckoutCourses(courses)} />
+
+      {/* Multi-Course Cart Checkout Modal */}
+      <CoursePaymentModal
+        isOpen={cartCheckoutCourses.length > 0}
+        courses={cartCheckoutCourses}
+        onClose={() => setCartCheckoutCourses([])}
+        onPaymentSuccess={(purchasedIds) => removeItems(purchasedIds)}
+      />
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <CartProvider>
+      <AppContent />
+    </CartProvider>
   );
 }
 
