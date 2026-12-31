@@ -9,6 +9,14 @@ import {
 
 const SKILLBRIDGE_MEMBERSHIP_INR = 2360; // INR 2,000 + 18% GST (INR 360)
 
+interface CartOrderItem {
+  courseId?: string;
+  title?: string;
+  subtitle?: string;
+  originalInr?: number;
+  amountInr?: number;
+}
+
 interface CreateOrderBody {
   paymentType?: 'course' | 'skillbridge';
   courseId?: string;
@@ -18,6 +26,7 @@ interface CreateOrderBody {
   skillbridgeCode?: string;
   promoCode?: string;
   amountInr?: number;
+  cartItems?: CartOrderItem[];
   studentName?: string;
   studentEmail?: string;
   studentPhone?: string;
@@ -109,6 +118,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .trim()
         .slice(0, maxLen);
 
+    const sanitizedCartItems = Array.isArray(body.cartItems)
+      ? body.cartItems
+          .map((item) => ({
+            t: cleanNote(String(item.title || ''), 48),
+            a: Number(item.amountInr || 0),
+            ...(item.originalInr && Number(item.originalInr) > Number(item.amountInr || 0)
+              ? { o: Number(item.originalInr) }
+              : {}),
+          }))
+          .filter((item) => item.t && Number.isFinite(item.a) && item.a > 0)
+      : [];
+
+    if (!isSkillBridgeMembership && sanitizedCartItems.length > 0) {
+      const cartSum = sanitizedCartItems.reduce((sum, item) => sum + item.a, 0);
+      if (Math.abs(cartSum - amountInr) > 1) {
+        return res.status(400).json({
+          error: 'Cart items total does not match payment amount.',
+        });
+      }
+    }
+
+    let cartItemsNote = '';
+    if (sanitizedCartItems.length > 0) {
+      const encoded = JSON.stringify(sanitizedCartItems);
+      if (encoded.length <= 250) {
+        cartItemsNote = encoded;
+      } else {
+        const compact = JSON.stringify(
+          sanitizedCartItems.map((i) => ({ t: i.t.slice(0, 26), a: i.a }))
+        );
+        if (compact.length <= 250) {
+          cartItemsNote = compact;
+        }
+      }
+    }
+
     const order = await razorpay.orders.create({
       amount: amountPaise,
       currency: 'INR',
@@ -118,6 +163,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         courseId: cleanNote(courseId, 120),
         courseTitle: cleanNote(courseTitle, 200),
         tierLabel: cleanNote(tierLabel, 100),
+        ...(cartItemsNote ? { cartItems: cartItemsNote } : {}),
         studentName: cleanNote(studentName, 150),
         studentEmail: cleanNote(studentEmail, 150),
         studentPhone: cleanNote(studentPhone, 40),

@@ -11,6 +11,46 @@ import {
   sendPaymentInvoiceEmails,
   sendSkillBridgeInvoiceEmails,
 } from './_lib/mailer.js';
+import type { InvoiceLineItem } from './_lib/invoice.js';
+
+function parseCartItems(
+  bodyItems: unknown,
+  notesCartItems?: string
+): InvoiceLineItem[] | undefined {
+  if (Array.isArray(bodyItems) && bodyItems.length > 0) {
+    const valid = bodyItems
+      .map((item: Record<string, unknown>) => ({
+        title: String(item?.title || '').trim(),
+        subtitle: item?.subtitle ? String(item.subtitle).trim() : undefined,
+        qty: 1,
+        originalInr: Number(item?.originalInr || 0) || undefined,
+        amountInr: Number(item?.amountInr || 0),
+      }))
+      .filter((item) => item.title && Number.isFinite(item.amountInr) && item.amountInr > 0);
+    if (valid.length > 0) return valid;
+  }
+
+  if (notesCartItems) {
+    try {
+      const parsed = JSON.parse(notesCartItems);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const valid = parsed
+          .map((item: Record<string, unknown>) => ({
+            title: String(item?.t || item?.title || '').trim(),
+            qty: 1,
+            originalInr: Number(item?.o || item?.originalInr || 0) || undefined,
+            amountInr: Number(item?.a || item?.amountInr || 0),
+          }))
+          .filter((item) => item.title && Number.isFinite(item.amountInr) && item.amountInr > 0);
+        if (valid.length > 0) return valid;
+      }
+    } catch {
+      // Ignore malformed notes JSON
+    }
+  }
+
+  return undefined;
+}
 
 interface VerifyPaymentBody {
   paymentType?: 'course' | 'skillbridge';
@@ -29,6 +69,7 @@ interface VerifyPaymentBody {
   organization?: string;
   courseTitle?: string;
   tierLabel?: string;
+  cartItems?: InvoiceLineItem[];
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -106,6 +147,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const promoCode = resolvedIsSkillBridge ? getPrimarySkillBridgeCode() : undefined;
+    const invoiceItems = resolvedIsSkillBridge
+      ? undefined
+      : parseCartItems(body.cartItems, notes.cartItems);
 
     const emailResult = resolvedIsSkillBridge
       ? await sendSkillBridgeInvoiceEmails({
@@ -144,6 +188,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           courseTitle,
           tierLabel,
           amountInr,
+          items: invoiceItems,
         });
 
     // Optional: also log to Google Sheets if configured

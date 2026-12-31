@@ -15,6 +15,28 @@ import {
   sendPaymentInvoiceEmails,
   sendSkillBridgeInvoiceEmails,
 } from './_lib/mailer.js';
+import type { InvoiceLineItem } from './_lib/invoice.js';
+
+function parseCartItemsFromNote(notesCartItems?: string): InvoiceLineItem[] | undefined {
+  if (!notesCartItems) return undefined;
+  try {
+    const parsed = JSON.parse(notesCartItems);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      const valid = parsed
+        .map((item: Record<string, unknown>) => ({
+          title: String(item?.t || item?.title || '').trim(),
+          qty: 1,
+          originalInr: Number(item?.o || item?.originalInr || 0) || undefined,
+          amountInr: Number(item?.a || item?.amountInr || 0),
+        }))
+        .filter((item) => item.title && Number.isFinite(item.amountInr) && item.amountInr > 0);
+      if (valid.length > 0) return valid;
+    }
+  } catch {
+    // Ignore malformed notes JSON
+  }
+  return undefined;
+}
 
 /**
  * Razorpay Webhook safety net (`payment.captured`).
@@ -133,6 +155,7 @@ export const onRequest: CfPagesFunction = async (context) => {
           courseTitle: (notes.courseTitle || 'Visionary Women Course').trim(),
           tierLabel: (notes.tierLabel || '').trim(),
           amountInr,
+          items: parseCartItemsFromNote(notes.cartItems),
         },
         context.env,
         assetLoader

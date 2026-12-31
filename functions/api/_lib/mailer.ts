@@ -91,6 +91,37 @@ export async function sendPaymentInvoiceEmails(
   const pdfBuffer = await generateVisionaryInvoicePdf(invoice, assetLoader);
   const pdfFilename = `Visionary_Women_Receipt_${invoice.paymentId}.pdf`;
   const amountText = formatInrDisplay(invoice.amountInr);
+  const hasMultipleItems = Boolean(invoice.items && invoice.items.length > 1);
+  const courseSummaryLabel = hasMultipleItems
+    ? `${invoice.items!.length} Courses (${invoice.items!.map((i) => i.title).join(', ')})`
+    : invoice.courseTitle;
+  const subjectCourseLabel = hasMultipleItems
+    ? `${invoice.items!.length} Courses`
+    : invoice.courseTitle;
+
+  const itemizedRowsHtml = hasMultipleItems
+    ? `
+        <div style="margin: 18px 0; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+          <div style="background: #1E3A5F; color: #ffffff; padding: 9px 14px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">
+            Courses Included in Your Order (${invoice.items!.length})
+          </div>
+          <table style="width: 100%; border-collapse: collapse; background: #ffffff;">
+            ${invoice.items!
+              .map(
+                (item, idx) => `
+              <tr style="background: ${idx % 2 === 1 ? '#f8fafc' : '#ffffff'};">
+                <td style="padding: 9px 14px; font-size: 13px; color: #1e293b; border-bottom: 1px solid #e2e8f0;">
+                  <strong>${escapeHtml(item.title)}</strong>
+                </td>
+                <td style="padding: 9px 14px; font-size: 13px; font-weight: 700; color: #1E3A5F; text-align: right; white-space: nowrap; border-bottom: 1px solid #e2e8f0;">
+                  ${formatInrDisplay(item.amountInr)}
+                </td>
+              </tr>`
+              )
+              .join('')}
+          </table>
+        </div>`
+    : '';
 
   const studentHtml = `
     <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; color: #1e293b;">
@@ -101,12 +132,13 @@ export async function sendPaymentInvoiceEmails(
       <div style="padding: 28px;">
         <p style="margin-top: 0; font-size: 15px;">Dear <strong>${escapeHtml(invoice.studentName)}</strong>,</p>
         <p style="font-size: 14px; line-height: 1.6; color: #334155;">
-          Thank you! Your payment for <strong>${escapeHtml(invoice.courseTitle)}</strong> has been successfully received. Your official <strong>Visionary Women&trade;</strong> payment receipt is attached to this email.
+          Thank you! Your payment for <strong>${escapeHtml(courseSummaryLabel)}</strong> has been successfully received. Your official <strong>Visionary Women&trade;</strong> itemized payment receipt is attached to this email.
         </p>
+        ${itemizedRowsHtml}
         <table style="width: 100%; border-collapse: collapse; margin: 20px 0; background: #f8fafc; border-radius: 8px; overflow: hidden;">
           <tr>
             <td style="padding: 10px 14px; font-size: 13px; color: #64748b; border-bottom: 1px solid #e2e8f0;">Program / Course</td>
-            <td style="padding: 10px 14px; font-size: 13px; font-weight: 600; border-bottom: 1px solid #e2e8f0;">${escapeHtml(invoice.courseTitle)}</td>
+            <td style="padding: 10px 14px; font-size: 13px; font-weight: 600; border-bottom: 1px solid #e2e8f0;">${escapeHtml(courseSummaryLabel)}</td>
           </tr>
           <tr>
             <td style="padding: 10px 14px; font-size: 13px; color: #64748b; border-bottom: 1px solid #e2e8f0;">Amount Paid</td>
@@ -138,12 +170,13 @@ export async function sendPaymentInvoiceEmails(
     <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; color: #1e293b;">
       <div style="background-color: #1E3A5F; padding: 20px 24px; border-bottom: 4px solid #B8860B;">
         <h2 style="margin: 0; color: #ffffff; font-size: 18px;">New Student Payment Received</h2>
-        <p style="margin: 4px 0 0; color: #fde68a; font-size: 13px;">${escapeHtml(invoice.courseTitle)} &bull; ${amountText}</p>
+        <p style="margin: 4px 0 0; color: #fde68a; font-size: 13px;">${escapeHtml(subjectCourseLabel)} &bull; ${amountText}</p>
       </div>
       <div style="padding: 24px;">
         <p style="margin-top: 0; font-size: 14px; color: #334155;">
           A student has completed payment on the Visionary Women website. Their details and official PDF receipt are below and attached.
         </p>
+        ${itemizedRowsHtml}
         <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background: #f8fafc;">
           <tr>
             <td style="padding: 9px 12px; font-size: 13px; color: #64748b; border-bottom: 1px solid #e2e8f0;">Student Name</td>
@@ -195,7 +228,7 @@ export async function sendPaymentInvoiceEmails(
       {
         from: fromEmail,
         to: [invoice.studentEmail],
-        subject: `Payment Confirmed & Receipt — ${invoice.courseTitle} | Visionary Women`,
+        subject: `Payment Confirmed & Receipt — ${subjectCourseLabel} | Visionary Women`,
         html: studentHtml,
         attachments: [{ filename: pdfFilename, content: pdfBuffer }],
       },
@@ -206,7 +239,7 @@ export async function sendPaymentInvoiceEmails(
         from: fromEmail,
         to: [teamEmail],
         replyTo: invoice.studentEmail,
-        subject: `[Payment Received] ${invoice.studentName} — ${invoice.courseTitle} (${amountText})`,
+        subject: `[Payment Received] ${invoice.studentName} — ${subjectCourseLabel} (${amountText})`,
         html: teamHtml,
         attachments: [{ filename: pdfFilename, content: pdfBuffer }],
       },

@@ -2,6 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PDFDocument, StandardFonts, rgb, PDFFont } from 'pdf-lib';
 
+export interface InvoiceLineItem {
+  title: string;
+  subtitle?: string;
+  qty?: number;
+  originalInr?: number;
+  amountInr: number;
+}
+
 export interface InvoiceData {
   invoiceNumber: string;
   issuedAtIST: string;
@@ -20,6 +28,7 @@ export interface InvoiceData {
   courseTitle: string;
   tierLabel?: string;
   amountInr: number;
+  items?: InvoiceLineItem[];
 }
 
 function formatInr(amount: number): string {
@@ -76,7 +85,7 @@ function loadLogoPng(): Buffer | null {
  */
 export async function generateVisionaryInvoicePdf(data: InvoiceData): Promise<Buffer> {
   const pdfDoc = await PDFDocument.create();
-  const page = pdfDoc.addPage([595.28, 841.89]); // A4
+  let page = pdfDoc.addPage([595.28, 841.89]); // A4
   const { width, height } = page.getSize();
 
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -378,93 +387,191 @@ export async function generateVisionaryInvoicePdf(data: InvoiceData): Promise<Bu
     color: white,
   });
 
-  // Table Row
+  // Table Rows (Itemized for Cart or Single Course)
   cursorY -= tableHeaderH;
-  const courseTitleLines = wrapText(data.courseTitle, contentWidth - 200, fontBold, 10.5);
-  const rowH = Math.max(66, 42 + courseTitleLines.length * 14);
+  const lineItems: InvoiceLineItem[] =
+    data.items && data.items.length > 0
+      ? data.items
+      : [
+          {
+            title: data.courseTitle,
+            subtitle: data.tierLabel
+              ? `${safeText(data.tierLabel)}  |  Live Online Batch & 30-Day Recordings`
+              : 'Online Live Batch & 30-Day Recording Access',
+            qty: 1,
+            amountInr: data.amountInr,
+          },
+        ];
 
-  page.drawRectangle({
-    x: margin,
-    y: cursorY - rowH,
-    width: contentWidth,
-    height: rowH,
-    color: white,
-    borderColor: borderGray,
-    borderWidth: 1,
-  });
-
-  let itemY = cursorY - 22;
-  for (const line of courseTitleLines) {
-    page.drawText(line, {
+  const drawTableHeader = (yTop: number) => {
+    page.drawRectangle({
+      x: margin,
+      y: yTop - tableHeaderH,
+      width: contentWidth,
+      height: tableHeaderH,
+      color: navy,
+    });
+    page.drawText('COURSE / PROGRAM DESCRIPTION', {
       x: margin + 14,
-      y: itemY,
-      size: 10.5,
+      y: yTop - 19,
+      size: 8.8,
+      font: fontBold,
+      color: white,
+    });
+    page.drawText('QTY', {
+      x: margin + contentWidth - 165,
+      y: yTop - 19,
+      size: 8.8,
+      font: fontBold,
+      color: white,
+    });
+    page.drawText('AMOUNT', {
+      x: margin + contentWidth - 92,
+      y: yTop - 19,
+      size: 8.8,
+      font: fontBold,
+      color: white,
+    });
+  };
+
+  for (let idx = 0; idx < lineItems.length; idx++) {
+    const item = lineItems[idx];
+    const titleLines = wrapText(item.title, contentWidth - 205, fontBold, 10);
+    const subText = item.subtitle
+      ? safeText(item.subtitle)
+      : data.tierLabel
+        ? `${safeText(data.tierLabel)}  |  Live Batch & 30-Day Recordings`
+        : 'Online Batch & 30-Day Recording Access';
+    const hasSub = lineItems.length === 1 || Boolean(item.subtitle);
+    const rowH = Math.max(hasSub ? 54 : 38, (hasSub ? 32 : 20) + titleLines.length * 13);
+
+    if (cursorY - rowH < 130) {
+      page = pdfDoc.addPage([595.28, 841.89]);
+      page.drawRectangle({ x: 0, y: height - 6, width, height: 6, color: navy });
+      page.drawRectangle({ x: 0, y: height - 9, width, height: 3, color: gold });
+      cursorY = height - 44;
+      drawTableHeader(cursorY);
+      cursorY -= tableHeaderH;
+    }
+
+    page.drawRectangle({
+      x: margin,
+      y: cursorY - rowH,
+      width: contentWidth,
+      height: rowH,
+      color: idx % 2 === 1 ? surfaceBg : white,
+      borderColor: borderGray,
+      borderWidth: 1,
+    });
+
+    let itemY = cursorY - 20;
+    for (const line of titleLines) {
+      page.drawText(line, {
+        x: margin + 14,
+        y: itemY,
+        size: 10,
+        font: fontBold,
+        color: darkText,
+      });
+      itemY -= 13;
+    }
+
+    if (hasSub) {
+      page.drawText(subText.slice(0, 72), {
+        x: margin + 14,
+        y: itemY - 1,
+        size: 8.2,
+        font: fontRegular,
+        color: mutedText,
+      });
+    }
+
+    const qtyStr = String(item.qty || 1);
+    page.drawText(qtyStr, {
+      x: margin + contentWidth - 158,
+      y: cursorY - 22,
+      size: 9.5,
+      font: fontRegular,
+      color: darkText,
+    });
+
+    const itemAmountStr = formatInr(item.amountInr);
+    const itemAmountW = fontBold.widthOfTextAtSize(itemAmountStr, 10);
+    page.drawText(itemAmountStr, {
+      x: margin + contentWidth - 14 - itemAmountW,
+      y: cursorY - 22,
+      size: 10,
       font: fontBold,
       color: darkText,
     });
-    itemY -= 14;
+
+    if (item.originalInr && item.originalInr > item.amountInr) {
+      const origStr = `Orig: ${formatInr(item.originalInr)}`;
+      const origW = fontRegular.widthOfTextAtSize(origStr, 7.6);
+      page.drawText(origStr, {
+        x: margin + contentWidth - 14 - origW,
+        y: cursorY - 34,
+        size: 7.6,
+        font: fontRegular,
+        color: mutedText,
+      });
+    }
+
+    cursorY -= rowH;
   }
 
-  const tierDesc = data.tierLabel
-    ? `${safeText(data.tierLabel)}  |  Live Online Batch & 30-Day Recordings`
-    : 'Online Live Batch & 30-Day Recording Access';
-  page.drawText(tierDesc, {
-    x: margin + 14,
-    y: itemY - 2,
-    size: 8.5,
-    font: fontRegular,
-    color: mutedText,
-  });
-
-  page.drawText('1', {
-    x: margin + contentWidth - 158,
-    y: cursorY - 24,
-    size: 10,
-    font: fontRegular,
-    color: darkText,
-  });
-
-  const amountStr = formatInr(data.amountInr);
-  const amountW = fontBold.widthOfTextAtSize(amountStr, 10.5);
-  page.drawText(amountStr, {
-    x: margin + contentWidth - 14 - amountW,
-    y: cursorY - 24,
-    size: 10.5,
-    font: fontBold,
-    color: darkText,
-  });
-
   // Total Summary Box (Right Aligned)
-  cursorY -= rowH + 18;
-  const totalBoxW = 245;
+  const totalOriginalInr = lineItems.reduce(
+    (sum, item) => sum + (item.originalInr && item.originalInr > item.amountInr ? item.originalInr : item.amountInr),
+    0
+  );
+  const discountInr = Math.max(0, totalOriginalInr - data.amountInr);
+  const hasDiscount = discountInr > 0;
+  const totalBoxH = hasDiscount ? 90 : 70;
+
+  if (cursorY - (totalBoxH + 115) < 60) {
+    page = pdfDoc.addPage([595.28, 841.89]);
+    page.drawRectangle({ x: 0, y: height - 6, width, height: 6, color: navy });
+    page.drawRectangle({ x: 0, y: height - 9, width, height: 3, color: gold });
+    cursorY = height - 44;
+  } else {
+    cursorY -= 18;
+  }
+
+  const totalBoxW = 255;
   const totalBoxX = margin + contentWidth - totalBoxW;
+  const amountStr = formatInr(data.amountInr);
+  const subtotalStr = formatInr(hasDiscount ? totalOriginalInr : data.amountInr);
 
   page.drawRectangle({
     x: totalBoxX,
-    y: cursorY - 70,
+    y: cursorY - totalBoxH,
     width: totalBoxW,
-    height: 70,
+    height: totalBoxH,
     color: surfaceBg,
     borderColor: borderGray,
     borderWidth: 1,
   });
   page.drawRectangle({
     x: totalBoxX,
-    y: cursorY - 70,
+    y: cursorY - totalBoxH,
     width: totalBoxW,
     height: 3,
     color: gold,
   });
 
-  page.drawText('Subtotal', {
-    x: totalBoxX + 14,
-    y: cursorY - 22,
-    size: 9,
-    font: fontRegular,
-    color: mutedText,
-  });
-  const subW = fontRegular.widthOfTextAtSize(amountStr, 9);
-  page.drawText(amountStr, {
+  page.drawText(
+    lineItems.length > 1 ? `Subtotal (${lineItems.length} courses)` : 'Subtotal',
+    {
+      x: totalBoxX + 14,
+      y: cursorY - 22,
+      size: 9,
+      font: fontRegular,
+      color: mutedText,
+    }
+  );
+  const subW = fontRegular.widthOfTextAtSize(subtotalStr, 9);
+  page.drawText(subtotalStr, {
     x: totalBoxX + totalBoxW - 14 - subW,
     y: cursorY - 22,
     size: 9,
@@ -472,16 +579,40 @@ export async function generateVisionaryInvoicePdf(data: InvoiceData): Promise<Bu
     color: darkText,
   });
 
+  let dividerY = cursorY - 34;
+  let totalLabelY = cursorY - 54;
+
+  if (hasDiscount) {
+    const discStr = `- ${formatInr(discountInr)}`;
+    page.drawText('Member Discount', {
+      x: totalBoxX + 14,
+      y: cursorY - 40,
+      size: 9,
+      font: fontRegular,
+      color: greenText,
+    });
+    const discW = fontBold.widthOfTextAtSize(discStr, 9);
+    page.drawText(discStr, {
+      x: totalBoxX + totalBoxW - 14 - discW,
+      y: cursorY - 40,
+      size: 9,
+      font: fontBold,
+      color: greenText,
+    });
+    dividerY = cursorY - 52;
+    totalLabelY = cursorY - 72;
+  }
+
   page.drawLine({
-    start: { x: totalBoxX + 14, y: cursorY - 34 },
-    end: { x: totalBoxX + totalBoxW - 14, y: cursorY - 34 },
+    start: { x: totalBoxX + 14, y: dividerY },
+    end: { x: totalBoxX + totalBoxW - 14, y: dividerY },
     thickness: 1,
     color: borderGray,
   });
 
   page.drawText('TOTAL PAID', {
     x: totalBoxX + 14,
-    y: cursorY - 54,
+    y: totalLabelY,
     size: 10.5,
     font: fontBold,
     color: navy,
@@ -489,14 +620,14 @@ export async function generateVisionaryInvoicePdf(data: InvoiceData): Promise<Bu
   const totalW = fontBold.widthOfTextAtSize(amountStr, 12.5);
   page.drawText(amountStr, {
     x: totalBoxX + totalBoxW - 14 - totalW,
-    y: cursorY - 54,
+    y: totalLabelY,
     size: 12.5,
     font: fontBold,
     color: navy,
   });
 
   // Notes & Onboarding Info
-  cursorY -= 106;
+  cursorY -= totalBoxH + 34;
   page.drawText('ENROLLMENT & SUPPORT', {
     x: margin,
     y: cursorY,

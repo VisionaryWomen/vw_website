@@ -307,6 +307,39 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
         ? `${activePlan.label} · Wing Member (25% OFF)`
         : activePlan.label;
 
+  const cartItemsPayload = isMultiCourse
+    ? checkoutCourses.map((c) => {
+        const base = parseCourseAmountInr(c);
+        const cSupportsSB = Boolean(c.priceNote?.toLowerCase().includes('50% off'));
+        const cSupportsWing = Boolean(c.priceNote?.toLowerCase().includes('wing'));
+        const rate =
+          memberOffer === 'skillbridge' && cSupportsSB
+            ? 0.5
+            : memberOffer === 'wing' && cSupportsWing
+              ? 0.25
+              : 0;
+        const discounted = rate > 0 ? Math.ceil(base * (1 - rate)) : base;
+        return {
+          courseId: c.id,
+          title: c.title,
+          subtitle:
+            rate > 0
+              ? `${memberOffer === 'skillbridge' ? 'SkillBridge 50% OFF' : 'Wing Member 25% OFF'}`
+              : 'Standard Enrollment',
+          originalInr: base,
+          amountInr: discounted,
+        };
+      })
+    : [
+        {
+          courseId: primaryCourse.id,
+          title: primaryCourse.title,
+          subtitle: tierLabel,
+          originalInr,
+          amountInr: finalInr,
+        },
+      ];
+
   const verifyMemberPromoCode = async (): Promise<boolean> => {
     if (memberOffer === 'none') return true;
     const trimmed = promoCode.trim();
@@ -403,6 +436,7 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
           tierLabel,
           promoCode: memberOffer !== 'none' ? promoCode.trim() : '',
           amountInr: finalInr,
+          cartItems: cartItemsPayload,
           studentName: studentName.trim(),
           studentEmail: studentEmail.trim(),
           studentPhone: fullWhatsappNumber,
@@ -460,6 +494,7 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
                 organization: organization.trim(),
                 courseTitle: combinedCourseTitle,
                 tierLabel,
+                cartItems: cartItemsPayload,
               }),
             });
 
@@ -1247,11 +1282,46 @@ export const CoursePaymentModal: React.FC<CoursePaymentModalProps> = ({
                   Enrollment Confirmed!
                 </h3>
                 <p className="text-sm text-brand-muted mt-1">
-                  Welcome to <strong>{combinedCourseTitle}</strong>.
+                  {isMultiCourse ? (
+                    <>
+                      Welcome to <strong>{checkoutCourses.length} Courses</strong>!
+                    </>
+                  ) : (
+                    <>
+                      Welcome to <strong>{combinedCourseTitle}</strong>.
+                    </>
+                  )}
                 </p>
               </div>
 
+              {isMultiCourse && (
+                <div className="bg-brand-bgAlt border border-brand-border rounded-xl p-3.5 text-left space-y-2 text-xs">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+                    Enrolled Courses ({cartItemsPayload.length})
+                  </div>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                    {cartItemsPayload.map((item) => (
+                      <div
+                        key={item.courseId}
+                        className="flex items-start justify-between gap-2 py-1 border-b border-brand-border/60 last:border-b-0"
+                      >
+                        <span className="font-semibold text-brand-navy">{item.title}</span>
+                        <span className="font-bold text-brand-text whitespace-nowrap">
+                          ₹{item.amountInr.toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="bg-brand-bgAlt border border-brand-border rounded-xl p-4 text-left space-y-2 text-xs sm:text-sm">
+                <div className="flex justify-between">
+                  <span className="text-brand-muted">Receipt No.</span>
+                  <span className="font-mono text-xs font-semibold text-brand-navy">
+                    {receiptInfo.invoiceNumber}
+                  </span>
+                </div>
                 <div className="flex justify-between">
                   <span className="text-brand-muted">Amount Paid</span>
                   <span className="font-bold text-emerald-700">
