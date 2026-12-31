@@ -147,7 +147,14 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
   const [activeFilter, setActiveFilter] = useState<'all' | 'live' | 'pre-recorded'>('all');
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [payingCourse, setPayingCourse] = useState<CourseItem | null>(null);
+  const [toastCourseTitle, setToastCourseTitle] = useState<string | null>(null);
   const { addItem, isInCart, openCart, removeItems } = useCart();
+
+  useEffect(() => {
+    if (!toastCourseTitle) return;
+    const timer = window.setTimeout(() => setToastCourseTitle(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toastCourseTitle]);
 
   // Open enrollment modal directly when visited with ?enroll=<course-id> or #enroll-<course-id>
   useEffect(() => {
@@ -528,12 +535,13 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
                                   openCart();
                                 } else {
                                   addItem(course);
+                                  setToastCourseTitle(course.title);
                                 }
                               }}
                               className={`inline-flex items-center justify-center space-x-2 min-h-[48px] px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors w-full sm:w-auto ${
                                 isInCart(course.id)
-                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                                  : 'border-brand-gold bg-brand-gold/10 text-brand-navy hover:bg-brand-gold/25'
+                                  ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100/80'
+                                  : 'border-brand-border bg-white text-brand-navy hover:border-brand-navy hover:bg-brand-bgAlt'
                               }`}
                             >
                               {isInCart(course.id) ? (
@@ -601,6 +609,30 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
           }
         }}
       />
+
+      {toastCourseTitle && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 left-1/2 z-[85] -translate-x-1/2 flex items-center gap-3 px-4 py-2.5 rounded-full bg-brand-navy text-white text-xs sm:text-sm shadow-xl border border-white/15 animate-toastUp max-w-[92vw]"
+        >
+          <Check className="w-4 h-4 text-brand-gold flex-shrink-0" />
+          <span className="truncate font-medium">
+            Added <span className="font-semibold">{toastCourseTitle}</span>
+          </span>
+          <span className="h-3.5 w-px bg-white/20 flex-shrink-0" />
+          <button
+            type="button"
+            onClick={() => {
+              setToastCourseTitle(null);
+              openCart();
+            }}
+            className="font-semibold text-brand-gold hover:underline whitespace-nowrap flex-shrink-0"
+          >
+            View Cart
+          </button>
+        </div>
+      )}
     </section>
   );
 };
